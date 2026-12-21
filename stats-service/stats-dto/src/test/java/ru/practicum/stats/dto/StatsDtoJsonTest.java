@@ -14,14 +14,12 @@ class StatsDtoJsonTest {
 
     @Test
     void endpointHitMatchesRequestSchema() throws JsonProcessingException {
-        String json = """
-                {
-                  "app": "ewm-main-service",
-                  "uri": "/events/1",
-                  "ip": "192.163.0.1",
-                  "timestamp": "2022-09-06 11:00:23"
-                }
-                """;
+        String json = "{"
+                + "\"app\": \"ewm-main-service\","
+                + "\"uri\": \"/events/1\","
+                + "\"ip\": \"192.163.0.1\","
+                + "\"timestamp\": \"2022-09-06 11:00:23\""
+                + "}";
         EndpointHitDto dto = new EndpointHitDto(
                 "ewm-main-service", "/events/1", "192.163.0.1",
                 LocalDateTime.of(2022, 9, 6, 11, 0, 23));
