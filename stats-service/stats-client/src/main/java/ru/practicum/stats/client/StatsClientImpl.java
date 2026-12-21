@@ -1,6 +1,9 @@
 package ru.practicum.stats.client;
 
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 import ru.practicum.stats.dto.EndpointHitDto;
@@ -14,6 +17,7 @@ import java.util.List;
 @RequiredArgsConstructor
 class StatsClientImpl implements StatsClient {
 
+    private static final Logger log = LoggerFactory.getLogger(StatsClientImpl.class);
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final RestTemplate restTemplate;
@@ -21,7 +25,11 @@ class StatsClientImpl implements StatsClient {
 
     @Override
     public void hit(EndpointHitDto hit) {
-        restTemplate.postForObject(serverUrl + "/hit", hit, Void.class);
+        try {
+            restTemplate.postForObject(serverUrl + "/hit", hit, Void.class);
+        } catch (RestClientException e) {
+            log.warn("Не удалось отправить хит в сервис статистики: {}", e.getMessage());
+        }
     }
 
     @Override

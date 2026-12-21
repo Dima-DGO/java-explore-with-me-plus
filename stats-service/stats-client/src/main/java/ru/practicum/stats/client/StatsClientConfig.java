@@ -1,15 +1,17 @@
 package ru.practicum.stats.client;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
-@Configuration
+@AutoConfiguration
 public class StatsClientConfig {
 
     @Bean
+    @ConditionalOnMissingBean
     public StatsClient statsClient(
             @Value("${stats.server.url:http://localhost:9090}") String serverUrl,
             @Value("${stats.server.connect-timeout-ms:2000}") int connectTimeoutMs,

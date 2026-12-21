@@ -1,7 +1,8 @@
 package ru.practicum.stats.client;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -11,14 +12,18 @@ import org.springframework.web.client.RestTemplate;
 import ru.practicum.stats.dto.EndpointHitDto;
 import ru.practicum.stats.dto.ViewStatsDto;
 
+import java.net.ConnectException;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -32,12 +37,22 @@ class StatsClientTest {
     private final RestTemplate restTemplate = new RestTemplate();
     private final MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
     private final StatsClient client = new StatsClientImpl(restTemplate, URL);
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withUserConfiguration(TestApplication.class);
+
+    @EnableAutoConfiguration
+    static class TestApplication {
+    }
 
     @Test
     void registersClientBean() {
-        try (var context = new AnnotationConfigApplicationContext(StatsClientConfig.class)) {
-            assertEquals(1, context.getBeansOfType(StatsClient.class).size());
-        }
+        contextRunner.run(context -> assertEquals(1, context.getBeansOfType(StatsClient.class).size()));
+    }
+
+    @Test
+    void usesExistingClientBean() {
+        contextRunner.withBean(StatsClient.class, () -> client)
+                .run(context -> assertSame(client, context.getBean(StatsClient.class)));
     }
 
     @Test
@@ -50,6 +65,22 @@ class StatsClientTest {
                 .andRespond(withStatus(HttpStatus.CREATED));
 
         client.hit(new EndpointHitDto("ewm", "/events", "127.0.0.1", START));
+        server.verify();
+    }
+
+    @Test
+    void hitDoesNotThrowOnServerError() {
+        server.expect(requestTo(URL + "/hit")).andRespond(withServerError());
+
+        assertDoesNotThrow(() -> client.hit(new EndpointHitDto("ewm", "/events", "127.0.0.1", START)));
+        server.verify();
+    }
+
+    @Test
+    void hitDoesNotThrowWhenServerIsUnavailable() {
+        server.expect(requestTo(URL + "/hit")).andRespond(withException(new ConnectException("Connection refused")));
+
+        assertDoesNotThrow(() -> client.hit(new EndpointHitDto("ewm", "/events", "127.0.0.1", START)));
         server.verify();
     }
 
