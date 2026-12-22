@@ -36,10 +36,16 @@ final class CompilationJson {
 
         @Override
         public Boolean deserialize(JsonParser parser, DeserializationContext context) throws IOException {
-            if (!parser.hasToken(JsonToken.VALUE_TRUE) && !parser.hasToken(JsonToken.VALUE_FALSE)) {
-                return context.reportInputMismatch(Boolean.class, "pinned must be a JSON boolean");
+            if (parser.hasToken(JsonToken.VALUE_TRUE) || parser.hasToken(JsonToken.VALUE_FALSE)) {
+                return parser.getBooleanValue();
             }
-            return parser.getBooleanValue();
+            if (parser.hasToken(JsonToken.VALUE_STRING)) {
+                String value = parser.getText();
+                if ("true".equals(value) || "false".equals(value)) {
+                    return Boolean.valueOf(value);
+                }
+            }
+            return context.reportInputMismatch(Boolean.class, "pinned must be true, false, \"true\" or \"false\"");
         }
     }
 
