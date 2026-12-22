@@ -18,4 +18,12 @@ public interface ParticipationRequestRepository extends JpaRepository<Participat
             "group by r.event.id")
     List<Object[]> countByEventIdsAndStatus(@Param("eventIds") Collection<Long> eventIds,
                                             @Param("status") RequestStatus status);
+
+    List<ParticipationRequest> findAllByRequesterId(Long requesterId);
+
+    List<ParticipationRequest> findAllByEventId(Long eventId);
+
+    List<ParticipationRequest> findAllByEventIdAndStatus(Long eventId, RequestStatus status);
+
+    boolean existsByEventIdAndRequesterId(Long eventId, Long requesterId);
 }
