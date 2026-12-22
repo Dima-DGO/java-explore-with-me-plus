@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.ewm.dto.EventFullDto;
 import ru.practicum.ewm.dto.EventShortDto;
 import ru.practicum.ewm.dto.NewEventDto;
+import ru.practicum.ewm.dto.UpdateEventAdminRequest;
 import ru.practicum.ewm.dto.UpdateEventUserRequest;
 import ru.practicum.ewm.exception.BadRequestException;
 import ru.practicum.ewm.exception.ConflictException;
@@ -24,6 +25,7 @@ import ru.practicum.ewm.repository.EventRepository;
 import ru.practicum.ewm.repository.ParticipationRequestRepository;
 import ru.practicum.ewm.repository.UserRepository;
 
+import java.util.ArrayList;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -181,6 +183,73 @@ public class EventServiceImpl implements EventService {
         return eventMapper.toFullDto(event, getConfirmedRequests(eventId), views);
     }
 
+    @Override
+    public List<EventFullDto> getAdminEvents(List<Long> users, List<String> states, List<Long> categories,
+                                             LocalDateTime rangeStart, LocalDateTime rangeEnd,
+                                             int from, int size) {
+        if (rangeStart != null && rangeEnd != null && rangeEnd.isBefore(rangeStart)) {
+            throw new BadRequestException("rangeEnd не может быть раньше rangeStart");
+        }
+        Specification<Event> spec = Specification.where(initiatorIn(users))
+                .and(stateIn(parseStates(states)))
+                .and(categoryIn(categories))
+                .and(dateBetween(rangeStart, rangeEnd));
+        Pageable pageable = toPageable(from, size);
+        List<Event> events = eventRepository.findAll(spec, pageable).getContent();
+        Map<Long, Long> confirmed = confirmedMap(events);
+        Map<Long, Long> views = viewsMap(events);
+        return events.stream()
+                .map(e -> eventMapper.toFullDto(e, confirmed.getOrDefault(e.getId(), 0L),
+                        views.getOrDefault(e.getId(), 0L)))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public EventFullDto updateAdminEvent(Long eventId, UpdateEventAdminRequest dto) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new NotFoundException("Событие id=" + eventId + " не найдено"));
+        if (dto.getEventDate() != null) {
+            if (dto.getEventDate().isBefore(LocalDateTime.now().plusHours(1))) {
+                throw new BadRequestException("Дата события не может быть раньше, чем через час от текущего момента");
+            }
+            event.setEventDate(dto.getEventDate());
+        }
+        if (dto.getAnnotation() != null) {
+            event.setAnnotation(dto.getAnnotation());
+        }
+        if (dto.getDescription() != null) {
+            event.setDescription(dto.getDescription());
+        }
+        if (dto.getTitle() != null) {
+            event.setTitle(dto.getTitle());
+        }
+        if (dto.getCategory() != null) {
+            event.setCategory(getCategory(dto.getCategory()));
+        }
+        if (dto.getLocation() != null) {
+            event.setLocation(dto.getLocation());
+        }
+        if (dto.getPaid() != null) {
+            event.setPaid(dto.getPaid());
+        }
+        if (dto.getParticipantLimit() != null) {
+            event.setParticipantLimit(dto.getParticipantLimit());
+        }
+        if (dto.getRequestModeration() != null) {
+            event.setRequestModeration(dto.getRequestModeration());
+        }
+        if (dto.getStateAction() != null) {
+            switch (dto.getStateAction()) {
+                case "PUBLISH_EVENT" -> publishEvent(event);
+                case "REJECT_EVENT" -> rejectEvent(event);
+                default -> throw new BadRequestException("Неизвестное действие: " + dto.getStateAction());
+            }
+        }
+        return eventMapper.toFullDto(event, getConfirmedRequests(eventId),
+                statsService.getViews(eventUri(event), APP));
+    }
+
     private String eventUri(Event event) {
         return "/events/" + event.getId();
     }
@@ -252,6 +321,57 @@ public class EventServiceImpl implements EventService {
             result.put(event.getId(), fromStats.getOrDefault(eventUri(event), 0L));
         }
         return result;
+    }
+
+    private Specification<Event> initiatorIn(List<Long> users) {
+        return (root, query, cb) -> {
+            if (users == null || users.isEmpty()) {
+                return cb.conjunction();
+            }
+            return root.get("initiator").get("id").in(users);
+        };
+    }
+
+    private Specification<Event> stateIn(List<EventState> states) {
+        return (root, query, cb) -> {
+            if (states == null || states.isEmpty()) {
+                return cb.conjunction();
+            }
+            return root.get("state").in(states);
+        };
+    }
+
+    private List<EventState> parseStates(List<String> states) {
+        if (states == null || states.isEmpty()) {
+            return List.of();
+        }
+        List<EventState> result = new ArrayList<>();
+        for (String state : states) {
+            try {
+                result.add(EventState.valueOf(state));
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestException("Неизвестное состояние события: " + state);
+            }
+        }
+        return result;
+    }
+
+    private void publishEvent(Event event) {
+        if (event.getState() != EventState.PENDING) {
+            throw new ConflictException("Опубликовать можно только событие в состоянии ожидания публикации");
+        }
+        if (event.getEventDate().isBefore(LocalDateTime.now().plusHours(1))) {
+            throw new ConflictException("Дата начала события не может быть раньше чем через час от публикации");
+        }
+        event.setState(EventState.PUBLISHED);
+        event.setPublishedOn(LocalDateTime.now());
+    }
+
+    private void rejectEvent(Event event) {
+        if (event.getState() == EventState.PUBLISHED) {
+            throw new ConflictException("Отклонить можно только неопубликованное событие");
+        }
+        event.setState(EventState.CANCELED);
     }
 
     private User getUser(Long userId) {

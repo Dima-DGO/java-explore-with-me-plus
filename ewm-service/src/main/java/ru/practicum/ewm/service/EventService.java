@@ -3,6 +3,7 @@ package ru.practicum.ewm.service;
 import ru.practicum.ewm.dto.EventFullDto;
 import ru.practicum.ewm.dto.EventShortDto;
 import ru.practicum.ewm.dto.NewEventDto;
+import ru.practicum.ewm.dto.UpdateEventAdminRequest;
 import ru.practicum.ewm.dto.UpdateEventUserRequest;
 
 import java.time.LocalDateTime;
@@ -23,4 +24,9 @@ public interface EventService {
                                         Boolean onlyAvailable, String sort, int from, int size, String ip);
 
     EventFullDto getPublicEvent(Long eventId, String ip);
+
+    List<EventFullDto> getAdminEvents(List<Long> users, List<String> states, List<Long> categories,
+                                      LocalDateTime rangeStart, LocalDateTime rangeEnd, int from, int size);
+
+    EventFullDto updateAdminEvent(Long eventId, UpdateEventAdminRequest dto);
 }
