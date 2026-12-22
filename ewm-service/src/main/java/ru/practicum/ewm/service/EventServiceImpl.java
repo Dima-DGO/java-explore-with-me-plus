@@ -3,6 +3,7 @@ package ru.practicum.ewm.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.ewm.dto.EventFullDto;
@@ -24,18 +25,24 @@ import ru.practicum.ewm.repository.ParticipationRequestRepository;
 import ru.practicum.ewm.repository.UserRepository;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class EventServiceImpl implements EventService {
 
+    private static final String APP = "ewm-main-service";
+
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final ParticipationRequestRepository requestRepository;
     private final EventMapper eventMapper;
+    private final StatsService statsService;
 
     @Override
     @Transactional
@@ -111,6 +118,140 @@ public class EventServiceImpl implements EventService {
             }
         }
         return eventMapper.toFullDto(event, getConfirmedRequests(eventId), 0L);
+    }
+
+    @Override
+    public List<EventShortDto> getPublicEvents(String text, List<Long> categories, Boolean paid,
+                                               LocalDateTime rangeStart, LocalDateTime rangeEnd,
+                                               Boolean onlyAvailable, String sort, int from, int size,
+                                               String ip) {
+        if (rangeStart != null && rangeEnd != null && rangeEnd.isBefore(rangeStart)) {
+            throw new BadRequestException("rangeEnd не может быть раньше rangeStart");
+        }
+        LocalDateTime start = rangeStart;
+        LocalDateTime end = rangeEnd;
+        if (start == null && end == null) {
+            start = LocalDateTime.now();
+        }
+        boolean onlyAvail = Boolean.TRUE.equals(onlyAvailable);
+
+        Specification<Event> spec = Specification.where(stateEquals(EventState.PUBLISHED))
+                .and(textContains(text))
+                .and(categoryIn(categories))
+                .and(paidEquals(paid))
+                .and(dateBetween(start, end));
+
+        Pageable pageable = toPageable(from, size);
+        List<Event> events = eventRepository.findAll(spec, Pageable.unpaged()).getContent();
+
+        Map<Long, Long> confirmed = confirmedMap(events);
+        List<Event> visible = onlyAvail
+                ? events.stream().filter(e -> isAvailable(e, confirmed.getOrDefault(e.getId(), 0L))).toList()
+                : events;
+        List<Event> sorted = visible.stream()
+                .sorted(Comparator.comparing(Event::getEventDate))
+                .skip(pageable.getOffset())
+                .limit(pageable.getPageSize())
+                .toList();
+
+        Map<Long, Long> views = viewsMap(sorted);
+        statsService.saveHit(APP, "/events", ip);
+        List<EventShortDto> result = sorted.stream()
+                .map(e -> eventMapper.toShortDto(e, confirmed.getOrDefault(e.getId(), 0L),
+                        views.getOrDefault(eventUri(e), 0L)))
+                .toList();
+        if ("VIEWS".equals(sort)) {
+            return result.stream()
+                    .sorted(Comparator.comparing((EventShortDto d) -> d.getViews() == null ? 0L : d.getViews())
+                            .reversed())
+                    .toList();
+        }
+        return result;
+    }
+
+    @Override
+    public EventFullDto getPublicEvent(Long eventId, String ip) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new NotFoundException("Событие id=" + eventId + " не найдено"));
+        if (event.getState() != EventState.PUBLISHED) {
+            throw new NotFoundException("Событие id=" + eventId + " не найдено");
+        }
+        long views = statsService.getViews(eventUri(event), APP);
+        statsService.saveHit(APP, eventUri(event), ip);
+        return eventMapper.toFullDto(event, getConfirmedRequests(eventId), views);
+    }
+
+    private String eventUri(Event event) {
+        return "/events/" + event.getId();
+    }
+
+    private boolean isAvailable(Event event, long confirmed) {
+        return event.getParticipantLimit() == 0 || confirmed < event.getParticipantLimit();
+    }
+
+    private Specification<Event> stateEquals(EventState state) {
+        return (root, query, cb) -> cb.equal(root.get("state"), state);
+    }
+
+    private Specification<Event> textContains(String text) {
+        return (root, query, cb) -> {
+            if (text == null || text.isBlank()) {
+                return cb.conjunction();
+            }
+            String pattern = "%" + text.toLowerCase() + "%";
+            return cb.or(cb.like(cb.lower(root.get("annotation")), pattern),
+                    cb.like(cb.lower(root.get("description")), pattern));
+        };
+    }
+
+    private Specification<Event> categoryIn(List<Long> categories) {
+        return (root, query, cb) -> {
+            if (categories == null || categories.isEmpty()) {
+                return cb.conjunction();
+            }
+            return root.get("category").get("id").in(categories);
+        };
+    }
+
+    private Specification<Event> paidEquals(Boolean paid) {
+        return (root, query, cb) -> paid == null ? cb.conjunction() : cb.equal(root.get("paid"), paid);
+    }
+
+    private Specification<Event> dateBetween(LocalDateTime start, LocalDateTime end) {
+        return (root, query, cb) -> {
+            if (start != null && end != null) {
+                return cb.between(root.get("eventDate"), start, end);
+            }
+            if (start != null) {
+                return cb.greaterThanOrEqualTo(root.get("eventDate"), start);
+            }
+            if (end != null) {
+                return cb.lessThanOrEqualTo(root.get("eventDate"), end);
+            }
+            return cb.conjunction();
+        };
+    }
+
+    private Map<Long, Long> confirmedMap(List<Event> events) {
+        Map<Long, Long> result = new HashMap<>();
+        if (events.isEmpty()) {
+            return result;
+        }
+        List<Long> ids = events.stream().map(Event::getId).toList();
+        for (Object[] row : requestRepository.countByEventIdsAndStatus(ids, RequestStatus.CONFIRMED)) {
+            result.put((Long) row[0], (Long) row[1]);
+        }
+        return result;
+    }
+
+    private Map<Long, Long> viewsMap(List<Event> events) {
+        Map<Long, Long> result = new HashMap<>();
+        List<String> uris = events.stream().map(this::eventUri).toList();
+        Map<String, Long> fromStats = statsService.getViewsMap(uris, APP);
+        for (Event event : events) {
+            result.put(event.getId(), fromStats.getOrDefault(eventUri(event), 0L));
+        }
+        return result;
     }
 
     private User getUser(Long userId) {
