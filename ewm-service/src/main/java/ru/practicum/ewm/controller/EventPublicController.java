@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ru.practicum.ewm.dto.EventFullDto;
 import ru.practicum.ewm.dto.EventShortDto;
 import ru.practicum.ewm.service.EventService;
+import ru.practicum.stats.dto.DateTimeFormats;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -20,8 +21,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class EventPublicController {
 
-    private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
-
     private final EventService eventService;
 
     @GetMapping
@@ -30,13 +29,13 @@ public class EventPublicController {
             @RequestParam(required = false) List<Long> categories,
             @RequestParam(required = false) Boolean paid,
             @RequestParam(required = false)
-            @DateTimeFormat(pattern = DATE_TIME_PATTERN) LocalDateTime rangeStart,
+            @DateTimeFormat(pattern = DateTimeFormats.DATE_TIME) LocalDateTime rangeStart,
             @RequestParam(required = false)
-            @DateTimeFormat(pattern = DATE_TIME_PATTERN) LocalDateTime rangeEnd,
+            @DateTimeFormat(pattern = DateTimeFormats.DATE_TIME) LocalDateTime rangeEnd,
             @RequestParam(defaultValue = "false") Boolean onlyAvailable,
             @RequestParam(required = false) String sort,
-            @RequestParam(defaultValue = "0") Integer from,
-            @RequestParam(defaultValue = "10") Integer size,
+            @RequestParam(defaultValue = "0") int from,
+            @RequestParam(defaultValue = "10") int size,
             HttpServletRequest request) {
         return eventService.getPublicEvents(text, categories, paid, rangeStart, rangeEnd,
                 onlyAvailable, sort, from, size, request.getRemoteAddr());

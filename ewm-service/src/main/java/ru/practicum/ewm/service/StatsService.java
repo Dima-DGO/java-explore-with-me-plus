@@ -15,6 +15,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class StatsService {
 
+    public static final String APP = "ewm-main-service";
+    public static final String EVENT_URI_PREFIX = "/events/";
+
     private final StatsClient statsClient;
 
     public void saveHit(String app, String uri, String ip) {
