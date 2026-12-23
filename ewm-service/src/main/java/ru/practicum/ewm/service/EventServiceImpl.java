@@ -6,11 +6,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.practicum.ewm.dto.EventFullDto;
-import ru.practicum.ewm.dto.EventShortDto;
-import ru.practicum.ewm.dto.NewEventDto;
-import ru.practicum.ewm.dto.UpdateEventAdminRequest;
-import ru.practicum.ewm.dto.UpdateEventUserRequest;
+import ru.practicum.ewm.dto.event.EventFullDto;
+import ru.practicum.ewm.dto.event.EventShortDto;
+import ru.practicum.ewm.dto.event.NewEventDto;
+import ru.practicum.ewm.dto.event.UpdateEventAdminRequest;
+import ru.practicum.ewm.dto.event.UpdateEventUserRequest;
 import ru.practicum.ewm.exception.BadRequestException;
 import ru.practicum.ewm.exception.ConflictException;
 import ru.practicum.ewm.exception.NotFoundException;
@@ -62,8 +62,9 @@ public class EventServiceImpl implements EventService {
         getUser(userId);
         Pageable pageable = toPageable(from, size);
         List<Event> events = eventRepository.findAllByInitiatorId(userId, pageable);
+        Map<Long, Long> confirmed = confirmedMap(events);
         return events.stream()
-                .map(event -> eventMapper.toShortDto(event, getConfirmedRequests(event.getId()), 0L))
+                .map(event -> eventMapper.toShortDto(event, confirmed.getOrDefault(event.getId(), 0L), 0L))
                 .toList();
     }
 
@@ -148,25 +149,21 @@ public class EventServiceImpl implements EventService {
         List<Event> visible = onlyAvail
                 ? events.stream().filter(e -> isAvailable(e, confirmed.getOrDefault(e.getId(), 0L))).toList()
                 : events;
+        Map<Long, Long> views = viewsMap(visible);
+        Comparator<Event> comparator = "VIEWS".equals(sort)
+                ? Comparator.comparingLong((Event e) -> views.getOrDefault(e.getId(), 0L)).reversed()
+                : Comparator.comparing(Event::getEventDate);
         List<Event> sorted = visible.stream()
-                .sorted(Comparator.comparing(Event::getEventDate))
+                .sorted(comparator)
                 .skip(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .toList();
 
-        Map<Long, Long> views = viewsMap(sorted);
         statsService.saveHit(StatsService.APP, "/events", ip);
-        List<EventShortDto> result = sorted.stream()
+        return sorted.stream()
                 .map(e -> eventMapper.toShortDto(e, confirmed.getOrDefault(e.getId(), 0L),
-                        views.getOrDefault(eventUri(e), 0L)))
+                        views.getOrDefault(e.getId(), 0L)))
                 .toList();
-        if ("VIEWS".equals(sort)) {
-            return result.stream()
-                    .sorted(Comparator.comparing((EventShortDto d) -> d.getViews() == null ? 0L : d.getViews())
-                            .reversed())
-                    .toList();
-        }
-        return result;
     }
 
     @Override
