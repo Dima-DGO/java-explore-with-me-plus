@@ -37,8 +37,6 @@ import java.util.Map;
 @Transactional(readOnly = true)
 public class EventServiceImpl implements EventService {
 
-    private static final String APP = "ewm-main-service";
-
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
@@ -157,7 +155,7 @@ public class EventServiceImpl implements EventService {
                 .toList();
 
         Map<Long, Long> views = viewsMap(sorted);
-        statsService.saveHit(APP, "/events", ip);
+        statsService.saveHit(StatsService.APP, "/events", ip);
         List<EventShortDto> result = sorted.stream()
                 .map(e -> eventMapper.toShortDto(e, confirmed.getOrDefault(e.getId(), 0L),
                         views.getOrDefault(eventUri(e), 0L)))
@@ -178,8 +176,8 @@ public class EventServiceImpl implements EventService {
         if (event.getState() != EventState.PUBLISHED) {
             throw new NotFoundException("Событие id=" + eventId + " не найдено");
         }
-        long views = statsService.getViews(eventUri(event), APP);
-        statsService.saveHit(APP, eventUri(event), ip);
+        long views = statsService.getViews(eventUri(event), StatsService.APP);
+        statsService.saveHit(StatsService.APP, eventUri(event), ip);
         return eventMapper.toFullDto(event, getConfirmedRequests(eventId), views);
     }
 
@@ -247,11 +245,11 @@ public class EventServiceImpl implements EventService {
             }
         }
         return eventMapper.toFullDto(event, getConfirmedRequests(eventId),
-                statsService.getViews(eventUri(event), APP));
+                statsService.getViews(eventUri(event), StatsService.APP));
     }
 
     private String eventUri(Event event) {
-        return "/events/" + event.getId();
+        return StatsService.EVENT_URI_PREFIX + event.getId();
     }
 
     private boolean isAvailable(Event event, long confirmed) {
@@ -316,7 +314,7 @@ public class EventServiceImpl implements EventService {
     private Map<Long, Long> viewsMap(List<Event> events) {
         Map<Long, Long> result = new HashMap<>();
         List<String> uris = events.stream().map(this::eventUri).toList();
-        Map<String, Long> fromStats = statsService.getViewsMap(uris, APP);
+        Map<String, Long> fromStats = statsService.getViewsMap(uris, StatsService.APP);
         for (Event event : events) {
             result.put(event.getId(), fromStats.getOrDefault(eventUri(event), 0L));
         }

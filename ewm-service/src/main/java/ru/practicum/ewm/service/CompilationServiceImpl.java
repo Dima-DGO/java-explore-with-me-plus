@@ -33,8 +33,6 @@ import java.util.TreeSet;
 @Transactional(readOnly = true)
 public class CompilationServiceImpl implements CompilationService {
 
-    private static final String STATS_APP = "ewm-main-service";
-    private static final String EVENT_URI_PREFIX = "/events/";
     private static final int STATS_BATCH_SIZE = 100;
 
     private final CompilationRepository compilationRepository;
@@ -154,17 +152,17 @@ public class CompilationServiceImpl implements CompilationService {
             confirmedRequests.put((Long) row[0], (Long) row[1]);
         }
         List<String> uris = events.keySet().stream()
-                .map(id -> EVENT_URI_PREFIX + id)
+                .map(id -> StatsService.EVENT_URI_PREFIX + id)
                 .toList();
         Map<String, Long> views = new HashMap<>();
         for (int start = 0; start < uris.size(); start += STATS_BATCH_SIZE) {
             int end = Math.min(start + STATS_BATCH_SIZE, uris.size());
-            views.putAll(statsService.getViewsMap(uris.subList(start, end), STATS_APP));
+            views.putAll(statsService.getViewsMap(uris.subList(start, end), StatsService.APP));
         }
 
         Map<Long, EventShortDto> result = new HashMap<>();
         events.forEach((id, event) -> result.put(id, eventMapper.toShortDto(event,
-                confirmedRequests.getOrDefault(id, 0L), views.getOrDefault(EVENT_URI_PREFIX + id, 0L))));
+                confirmedRequests.getOrDefault(id, 0L), views.getOrDefault(StatsService.EVENT_URI_PREFIX + id, 0L))));
         return result;
     }
 }
