@@ -96,7 +96,7 @@ public class RequestServiceImpl implements RequestService {
                                                               EventRequestStatusUpdateRequest dto) {
         Event event = getEventForUser(userId, eventId);
         String status = dto.getStatus();
-        if (!"CONFIRMED".equals(status) && !"REJECTED".equals(status)) {
+        if (!RequestStatus.CONFIRMED.name().equals(status) && !RequestStatus.REJECTED.name().equals(status)) {
             throw new BadRequestException("Неизвестный статус заявки: " + status);
         }
         List<Long> ids = dto.getRequestIds().stream().distinct().toList();
@@ -113,7 +113,7 @@ public class RequestServiceImpl implements RequestService {
         }
         List<ParticipationRequestDto> confirmed = new ArrayList<>();
         List<ParticipationRequestDto> rejected = new ArrayList<>();
-        if ("REJECTED".equals(status)) {
+        if (RequestStatus.REJECTED.name().equals(status)) {
             for (ParticipationRequest request : requests) {
                 request.setStatus(RequestStatus.REJECTED);
                 rejected.add(requestMapper.toDto(request));
