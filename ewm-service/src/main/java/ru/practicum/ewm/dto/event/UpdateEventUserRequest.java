@@ -1,8 +1,6 @@
-package ru.practicum.ewm.dto;
+package ru.practicum.ewm.dto.event;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -17,37 +15,30 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class NewEventDto {
+public class UpdateEventUserRequest {
 
-    @NotBlank
     @Size(min = 20, max = 2000)
     private String annotation;
 
-    @NotNull
     private Long category;
 
-    @NotBlank
     @Size(min = 20, max = 7000)
     private String description;
 
-    @NotNull
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime eventDate;
 
-    @NotNull
     private Location location;
 
-    @Builder.Default
-    private boolean paid = false;
+    private Boolean paid;
 
-    @Builder.Default
     @PositiveOrZero
-    private int participantLimit = 0;
+    private Integer participantLimit;
 
-    @Builder.Default
-    private boolean requestModeration = true;
+    private Boolean requestModeration;
 
-    @NotBlank
+    private String stateAction;
+
     @Size(min = 3, max = 120)
     private String title;
 }

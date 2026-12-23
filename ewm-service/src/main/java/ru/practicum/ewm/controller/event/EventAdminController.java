@@ -1,15 +1,17 @@
-package ru.practicum.ewm.controller;
+package ru.practicum.ewm.controller.event;
 
-import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import ru.practicum.ewm.dto.EventFullDto;
-import ru.practicum.ewm.dto.EventShortDto;
+import ru.practicum.ewm.dto.event.EventFullDto;
+import ru.practicum.ewm.dto.event.UpdateEventAdminRequest;
 import ru.practicum.ewm.service.EventService;
 import ru.practicum.stats.dto.DateTimeFormats;
 
@@ -17,32 +19,29 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
-@RequestMapping("/events")
+@RequestMapping("/admin/events")
 @RequiredArgsConstructor
-public class EventPublicController {
+public class EventAdminController {
 
     private final EventService eventService;
 
     @GetMapping
-    public List<EventShortDto> getEvents(
-            @RequestParam(required = false) String text,
+    public List<EventFullDto> getEvents(
+            @RequestParam(required = false) List<Long> users,
             @RequestParam(required = false) List<Long> categories,
-            @RequestParam(required = false) Boolean paid,
+            @RequestParam(required = false) List<String> states,
             @RequestParam(required = false)
             @DateTimeFormat(pattern = DateTimeFormats.DATE_TIME) LocalDateTime rangeStart,
             @RequestParam(required = false)
             @DateTimeFormat(pattern = DateTimeFormats.DATE_TIME) LocalDateTime rangeEnd,
-            @RequestParam(defaultValue = "false") Boolean onlyAvailable,
-            @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int from,
-            @RequestParam(defaultValue = "10") int size,
-            HttpServletRequest request) {
-        return eventService.getPublicEvents(text, categories, paid, rangeStart, rangeEnd,
-                onlyAvailable, sort, from, size, request.getRemoteAddr());
+            @RequestParam(defaultValue = "10") int size) {
+        return eventService.getAdminEvents(users, states, categories, rangeStart, rangeEnd, from, size);
     }
 
-    @GetMapping("/{id}")
-    public EventFullDto getEvent(@PathVariable Long id, HttpServletRequest request) {
-        return eventService.getPublicEvent(id, request.getRemoteAddr());
+    @PatchMapping("/{eventId}")
+    public EventFullDto updateEvent(@PathVariable Long eventId,
+                                    @Valid @RequestBody UpdateEventAdminRequest dto) {
+        return eventService.updateAdminEvent(eventId, dto);
     }
 }
