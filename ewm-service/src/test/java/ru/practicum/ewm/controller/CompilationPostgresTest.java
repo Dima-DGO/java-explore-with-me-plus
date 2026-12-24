@@ -104,7 +104,7 @@ class CompilationPostgresTest {
 
     @BeforeEach
     void clearDatabase() {
-        jdbc.execute("truncate compilation_events, requests, compilations, events, categories, users");
+        jdbc.execute("truncate subscriptions, compilation_events, requests, compilations, events, categories, users");
     }
 
     @Test
